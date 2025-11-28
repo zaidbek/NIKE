@@ -1,0 +1,374 @@
+<!--
+Файлы, которые находятся в этом документе:
+1) index.html       -> полный front-end (открывается в браузере)
+2) server.js        -> лёгкий Node/Express сервер для приёма покупок/регистраций и пересылки в Telegram
+3) package.json     -> необходимые зависимости и скрипт запуска
+
+Инструкция кратко (внутри файла тоже есть):
+- Поместите index.html в папку public, положите server.js рядом, выполните npm install, экспортируйте TELEGRAM_BOT_TOKEN и TELEGRAM_CHAT_ID, запустите node server.js
+- Замените плейсхолдерные картинки кроссовок на реальные и свой токен Telegram.
+
+-->
+
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Nike — Shop (demo)</title>
+  <link rel="icon" href="data:;base64,iVBORw0KGgo=">
+  <!-- Подключаем GSAP (анимации) и простую иконку библиотеку -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js" defer></script>
+  <style>
+    /* --- Базовая сетка и стили --- */
+    :root{--accent:#111;--muted:#e9e9ea;--glass:rgba(255,255,255,0.06)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, system-ui, Arial;background:#0b0b0b;color:#fff;min-height:100vh;display:flex;flex-direction:column}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)); backdrop-filter:blur(6px)}
+    .brand{font-weight:700;letter-spacing:1px}
+    .top-controls{display:flex;gap:12px;align-items:center}
+    button.icon{background:var(--glass);border:1px solid rgba(255,255,255,0.04);padding:10px;border-radius:10px;color:#fff;cursor:pointer}
+
+    main{flex:1;display:grid;grid-template-columns:1fr 420px;align-items:stretch;gap:20px;padding:30px}
+
+    /* --- Левая панель — большой фоновый блок с анимацией кроссовка --- */
+    .hero{position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(135deg,#021026 0%, #071129 50%, #000 100%);display:flex;align-items:center;justify-content:center}
+    /* Поверхность анимации */
+    .shoe-scene{position:relative;width:100%;height:100%;min-height:520px;display:flex;align-items:center;justify-content:center}
+
+    /* Контейнер «кроссовок» — сюда можно подставить свои картинки (shoe1.png, shoe2.png...)
+       По умолчанию использован SVG-плейсхолдер, который анимируется через классы */
+    .shoe{width:520px;height:320px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+    .shoe svg{width:100%;height:100%}
+
+    /* Три варианта анимации — мы переключаем классы .anim-1 / .anim-2 / .anim-3 */
+    .anim-1{animation:float 4s ease-in-out infinite;}
+    .anim-2{animation:spin 5s linear infinite;filter:hue-rotate(20deg)}
+    .anim-3{animation:slide 3.6s ease-in-out infinite}
+
+    @keyframes float{0%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-16px) rotate(6deg)}100%{transform:translateY(0) rotate(-4deg)}}
+    @keyframes spin{0%{transform:rotate(-6deg) translateY(0)}50%{transform:rotate(6deg) translateY(-6px)}100%{transform:rotate(-6deg) translateY(0)}}
+    @keyframes slide{0%{transform:translateX(-8%) rotate(-2deg)}50%{transform:translateX(8%) rotate(2deg)}100%{transform:translateX(-8%) rotate(-2deg)}}
+
+    /* Навигационные стрелки по бокам */
+    .nav-arrow{position:absolute;top:50%;transform:translateY(-50%);background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));border-radius:12px;padding:12px;cursor:pointer;border:1px solid rgba(255,255,255,0.04)}
+    .nav-arrow.left{left:18px}
+    .nav-arrow.right{right:18px}
+
+    /* Правая колонка — список товаров */
+    .sidebar{display:flex;flex-direction:column;gap:16px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:16px;border-radius:14px;border:1px solid rgba(255,255,255,0.03)}
+    .product-row{display:flex;gap:12px;align-items:center}
+    .thumb{width:100px;height:80px;border-radius:10px;background:linear-gradient(135deg,#222,#111);display:flex;align-items:center;justify-content:center}
+    .product-info{flex:1}
+
+    /* Нижняя панель цен */
+    footer{padding:18px 28px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0));display:flex;justify-content:space-between;gap:20px}
+    .prices{display:flex;gap:12px;align-items:center}
+    .price-pill{background:linear-gradient(90deg,#ff3 0%, #f90 100%);color:#111;padding:8px 12px;border-radius:999px;font-weight:700;animation:pulse 1.6s ease-in-out infinite}
+    @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+
+    .buy-btn{background:linear-gradient(90deg,#ff6a00,#ff3a3a);padding:10px 16px;border-radius:10px;border:none;color:#111;font-weight:800;cursor:pointer}
+
+    /* Модалки */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;z-index:40}
+    .modal{background:#071028;padding:20px;border-radius:12px;border:1px solid rgba(255,255,255,0.04);width:420px;color:#fff}
+    .modal.show{display:flex}
+    label{display:block;font-size:13px;margin-top:8px;color:#bfc7d3}
+    input,select{width:100%;padding:10px;margin-top:6px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:#fff}
+
+    /* Малые размеры */
+    @media (max-width:980px){main{grid-template-columns:1fr;padding:18px}.sidebar{order:2}.hero{order:1}}
+
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">NIKE — <small style="opacity:.7">Official-looking demo</small></div>
+    <div class="top-controls">
+      <button class="icon" id="complainBtn">Жалобы</button>
+      <button class="icon" id="settingsBtn">Настройки</button>
+      <button class="icon" id="accountBtn">Аккаунт</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero card">
+      <div class="shoe-scene">
+        <div class="nav-arrow left" id="prev">◀</div>
+        <div class="shoe anim-1" id="shoe">
+          <!-- SVG-плейсхолдер: замените на реальную иллюстрацию кроссовка (inline SVG или <img>) -->
+          <svg viewBox="0 0 600 360" xmlns=" ">
+            <defs>
+              <linearGradient id="g1" x1="0" x2="1">
+                <stop offset="0%" stop-color="#111" />
+                <stop offset="100%" stop-color="#222" />
+              </linearGradient>
+            </defs>
+            <rect width="100%" height="100%" fill="none" />
+            <!-- stylized shoe shape -->
+            <g id="shoeGroup" transform="translate(20,40)">
+              <ellipse cx="300" cy="230" rx="240" ry="70" fill="#0c0c0c" opacity="0.6" />
+              <path id="body" d="M40 180 C120 120 420 80 520 150 C540 170 560 200 540 220 C500 260 120 300 40 240 Z" fill="#0b0b0b" stroke="#222" stroke-width="2"/>
+              <path id="swoosh" d="M150 170 C210 130 320 110 420 140" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+              <!-- decorative laces -->
+              <g id="laces" opacity="0.9">
+                <path d="M220 140 q20 -10 40 -8" stroke="#ddd" stroke-width="3" fill="none" stroke-linecap="round" />
+                <path d="M260 132 q20 -10 40 -6" stroke="#ddd" stroke-width="3" fill="none" stroke-linecap="round" />
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="nav-arrow right" id="next">▶</div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>Популярные модели</h3>
+        <!-- Товар 1 -->
+        <div class="product-row" data-id="nike-air-1">
+          <div class="thumb">IMG</div>
+          <div class="product-info">
+            <div style="font-weight:700">NIKE Air Zoom</div>
+            <div style="opacity:.7">Универсальные кроссовки для города</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+            <div class="price-pill" data-price="129">$129</div>
+            <button class="buy-btn" data-id="nike-air-1">Купить</button>
+          </div>
+        </div>
+
+        <!-- Товар 2 -->
+        <div style="height:10px"></div>
+        <div class="product-row" data-id="nike-run-2">
+          <div class="thumb">IMG</div>
+          <div class="product-info">
+            <div style="font-weight:700">NIKE Runner</div>
+            <div style="opacity:.7">Лёгкие беговые кроссовки</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+            <div class="price-pill" data-price="149">$149</div>
+            <button class="buy-btn" data-id="nike-run-2">Купить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4>Информация</h4>
+        <p style="opacity:.75">Нажимайте стрелки слева/справа чтобы переключать стиль анимации кроссовка. Вверху — настройки и регистрация.</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="prices">
+      <div>Специальная цена:</div>
+      <div class="price-pill">$99</div>
+      <div class="price-pill">$119</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <div style="opacity:.8">Всего в корзине: <strong id="cartCount">0</strong></div>
+      <button class="buy-btn" id="checkout">Оформить</button>
+    </div>
+  </footer>
+
+  <!-- Модалки: регистрация / успешная покупка / настройки жалоб -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modalContent">
+      <!-- содержимое модалки динамически меняется -->
+    </div>
+  </div>
+
+  <script>
+    // --- Управление анимациями ---
+    const shoe = document.getElementById('shoe');
+    const variants = ['anim-1','anim-2','anim-3'];
+    let idx = 0;
+    document.getElementById('next').addEventListener('click', ()=>{
+      idx = (idx+1)%variants.length; updateAnim();
+    });
+    document.getElementById('prev').addEventListener('click', ()=>{
+      idx = (idx-1+variants.length)%variants.length; updateAnim();
+    });
+    function updateAnim(){ shoe.className = 'shoe '+variants[idx]; }
+
+    // GSAP — небольшой «огонь» при смене анимаций
+    function pulseAnim(){ gsap.fromTo('#shoe',{scale:0.96},{scale:1, duration:0.5, ease:'elastic.out(1,0.6)'}); }
+    document.getElementById('next').addEventListener('click', pulseAnim);
+    document.getElementById('prev').addEventListener('click', pulseAnim);
+
+    // --- Модалки и регистрация ---
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalContent = document.getElementById('modalContent');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const accountBtn = document.getElementById('accountBtn');
+    const complainBtn = document.getElementById('complainBtn');
+
+    function openModal(html){ modalContent.innerHTML = html; modalBackdrop.style.display='flex'; }
+    function closeModal(){ modalBackdrop.style.display='none'; }
+    modalBackdrop.addEventListener('click', (e)=>{ if(e.target===modalBackdrop) closeModal(); });
+
+    settingsBtn.addEventListener('click', ()=>{
+      openModal(`<h3>Настройки</h3><p style="opacity:.8">Здесь могут быть параметры магазина, методы оплаты и прочее (демо).</p><div style=\"text-align:right;margin-top:12px\"><button class=\"icon\" onclick=\"closeModal()\">Закрыть</button></div>`);
+    });
+
+    complainBtn.addEventListener('click', ()=>{
+      openModal(`<h3>Жалоба</h3><label>Опишите проблему</label><textarea id=\"complaintTxt\" style=\"width:100%;height:120px;border-radius:8px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,0.06);padding:8px\"></textarea><div style=\"display:flex;justify-content:flex-end;margin-top:12px\"><button class=\"icon\" id=\"sendComplaint\">Отправить</button></div>`);
+      document.getElementById('sendComplaint').addEventListener('click', async ()=>{
+        const text = document.getElementById('complaintTxt').value.trim();
+        if(!text) return alert('Напишите текст жалобы');
+        // отправим на сервер (опционально)
+        await fetch('/api/complaint', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})}).catch(()=>{});
+        closeModal(); alert('Жалоба отправлена — спасибо');
+      });
+    });
+
+    // Регистрация — создает аккаунт на сервере и уведомляет владельца через Telegram
+    accountBtn.addEventListener('click', ()=>{
+      openModal(`<h3>Создать аккаунт</h3>
+        <label>Имя</label><input id=\"regName\" placeholder=\"Ваше имя\" />
+        <label>Email</label><input id=\"regEmail\" placeholder=\"email@example.com\" />
+        <label>Пароль</label><input id=\"regPass\" type=\"password\" placeholder=\"пароль\" />
+        <div style=\"display:flex;justify-content:flex-end;margin-top:12px\"><button class=\"icon\" id=\"doRegister\">Зарегистрироваться</button></div>`);
+      document.getElementById('doRegister').addEventListener('click', async ()=>{
+        const name = document.getElementById('regName').value.trim();
+        const email = document.getElementById('regEmail').value.trim();
+        const pass = document.getElementById('regPass').value.trim();
+        if(!name||!email||!pass) return alert('Заполните все поля');
+        // Отправляем на сервер регистрацию
+        const res = await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email})});
+        if(res.ok){ closeModal(); alert('Регистрация успешна'); } else { alert('Ошибка регистрации'); }
+      });
+    });
+
+    // --- Покупки ---
+    const buyButtons = document.querySelectorAll('.buy-btn[data-id]');
+    let cartCount = 0; const cartCountEl = document.getElementById('cartCount');
+    buyButtons.forEach(btn=> btn.addEventListener('click', ()=> openBuyConfirm(btn.dataset.id)));
+
+    function openBuyConfirm(productId){
+      openModal(`<h3>Подтвердите покупку</h3><p>Товар: <strong>${productId}</strong></p><label>Ваш email</label><input id=\"buyerEmail\" placeholder=\"email@example.com\" /><div style=\"display:flex;justify-content:space-between;margin-top:12px\"><button class=\"icon\" onclick=\"closeModal()\">Отмена</button><button class=\"buy-btn\" id=\"confirmBuy\">Купить</button></div>`);
+      document.getElementById('confirmBuy').addEventListener('click', async ()=>{
+        const email = document.getElementById('buyerEmail').value.trim();
+        if(!email) return alert('Укажите email');
+        // отправляем запрос на сервер
+        const payload = {productId, email, price: document.querySelector(`[data-id=\"${productId}\"] .price-pill`)?.dataset?.price || 'unknown'};
+        const res = await fetch('/api/purchase',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        if(res.ok){ closeModal(); onBuySuccess(); } else { alert('Ошибка покупки (сервер недоступен)'); }
+      });
+    }
+
+    function onBuySuccess(){
+      // подсчёт в простую корзину
+      cartCount++; cartCountEl.textContent = cartCount;
+      // локальное уведомление
+      const popup = document.createElement('div');
+      popup.style.position='fixed';popup.style.right='18px';popup.style.top='18px';popup.style.padding='12px 18px';popup.style.background='#0ff';popup.style.color='#000';popup.style.borderRadius='10px';popup.style.fontWeight='800';popup.style.zIndex=99;popup.textContent='Вы успешно купили';
+      document.body.appendChild(popup);
+      setTimeout(()=>popup.remove(),2500);
+    }
+
+    // Checkout button открывает простую сводку
+    document.getElementById('checkout').addEventListener('click', ()=>{
+      openModal(`<h3>Оформление заказа</h3><p>В корзине ${cartCount} товаров</p><div style=\"display:flex;justify-content:flex-end;margin-top:12px\"><button class=\"icon\" onclick=\"closeModal()\">Закрыть</button></div>`);
+    });
+
+    // --- Удобство: перехват ошибок fetch (если сервер не запущен, всё равно работаем локально) ---
+    window.addEventListener('unhandledrejection', e=>console.warn('unhandled', e));
+
+    // --- Небольшая инициализация: choosе random anim on load ---
+    idx = Math.floor(Math.random()*variants.length); updateAnim();
+  </script>
+
+  <!-- =====================================================================================
+    server.js
+    --------------------------------------------------
+    Лёгкий node-сервер (разместите рядом с папкой public где лежит index.html)
+
+    Пример использования:
+      export TELEGRAM_BOT_TOKEN="<ваш токен>"
+      export TELEGRAM_CHAT_ID="<id чата куда слать сообщения>"
+      npm init -y
+      npm install express node-fetch body-parser
+      node server.js
+
+    server.js код (поместите в файл server.js):
+  ====================================================================================== -->
+
+  <script type="text/plain" id="server-code">
+// server.js
+const express = require('express');
+const bodyParser = require('body-parser');
+const fetch = require('node-fetch');
+const path = require('path');
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
+
+app.use(bodyParser.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// helper: отправка сообщения в Telegram
+async function telegramSend(text){
+  if(!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return console.log('[telegram] token/chat missing, skipping message:', text);
+  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+  try{
+    await fetch(url, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:TELEGRAM_CHAT_ID,text,parse_mode:'HTML'})});
+  }catch(err){console.error('Telegram send failed', err)}
+}
+
+// регистрация
+app.post('/api/register', async (req,res)=>{
+  const {name,email} = req.body || {};
+  if(!email) return res.status(400).send('email required');
+  // здесь можно сохранить в базу
+  const msg = `<b>Новая регистрация</b>\nИмя: ${name||'-'}\nEmail: ${email}`;
+  await telegramSend(msg);
+  res.status(200).json({ok:true});
+});
+
+// покупка
+app.post('/api/purchase', async (req,res)=>{
+  const {productId,email,price} = req.body || {};
+  if(!productId || !email) return res.status(400).send('bad payload');
+  // логика сохранения заказа в БД/файле пропущена — можно добавить
+  const msg = `<b>Покупка</b>\nТовар: ${productId}\nЦена: ${price||'-'}\nПокупатель: ${email}`;
+  await telegramSend(msg);
+  res.status(200).json({ok:true});
+});
+
+// жалобы
+app.post('/api/complaint', async (req,res)=>{
+  const {text} = req.body || {};
+  if(!text) return res.status(400).send('empty');
+  await telegramSend(`<b>Жалоба</b>\n${text}`);
+  res.status(200).json({ok:true});
+});
+
+app.listen(PORT, ()=>console.log('Server started on', PORT));
+  </script>
+
+  <!-- =====================================================================================
+    package.json (пример)
+  ====================================================================================== -->
+  <script type="text/plain" id="package-json">
+{
+  "name": "nike-shop-demo",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "body-parser": "^1.20.2",
+    "express": "^4.18.2",
+    "node-fetch": "^2.6.7"
+  }
+}
+  </script>
+
+</body>
+</html>
